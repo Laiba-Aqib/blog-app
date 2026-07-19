@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>My Posts - Blog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="logo">📝 Blog</a>
+  <div class="nav-links" id="nav-links"></div>
+</nav>
+
+<div class="container">
+  <div class="hero">
+    <h1>My Posts</h1>
+  </div>
+
+  <div id="post-list" class="post-list">
+    <p>Loading...</p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+renderNavbar();
+
+if (!getToken()) {
+  window.location.href = 'login.html';
+}
+
+async function loadMyPosts() {
+  const list = document.getElementById('post-list');
+  try {
+    const posts = await apiRequest('/posts/mine', { auth: true });
+    if (!posts.length) {
+      list.innerHTML = '<p>You haven\'t written any posts yet. <a href="create-post.html">Write one now</a>.</p>';
+      return;
+    }
+
+    list.innerHTML = posts.map(p => `
+      <div class="post-card">
+        <div class="post-card-body">
+          <h3>${escapeHtml(p.title)}</h3>
+          <div class="meta">${new Date(p.createdAt).toLocaleDateString()} • ❤ ${p.likes.length}</div>
+          <p class="excerpt">${escapeHtml(p.content).slice(0, 140)}...</p>
+          <div class="post-owner-actions">
+            <a href="post.html?id=${p._id}">View</a>
+            <a href="create-post.html?edit=${p._id}">Edit</a>
+            <button class="danger" onclick="deletePost('${p._id}')">Delete</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    list.innerHTML = `<p class="error-msg">${err.message}</p>`;
+  }
+}
+
+async function deletePost(id) {
+  if (!confirm('Delete this post? This also deletes its comments.')) return;
+  try {
+    await apiRequest(`/posts/${id}`, { method: 'DELETE', auth: true });
+    loadMyPosts();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+loadMyPosts();
+</script>
+</body>
+</html>

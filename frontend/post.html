@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Post - Blog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="logo">📝 Blog</a>
+  <div class="nav-links" id="nav-links"></div>
+</nav>
+
+<div class="container post-detail" id="post-container">
+  <p>Loading...</p>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+renderNavbar();
+const user = getUser();
+const params = new URLSearchParams(window.location.search);
+const postId = params.get('id');
+const container = document.getElementById('post-container');
+
+let currentPost = null;
+let currentComments = [];
+
+async function loadPost() {
+  try {
+    currentPost = await apiRequest(`/posts/${postId}`);
+    currentComments = await apiRequest(`/comments/post/${postId}`);
+    render();
+  } catch (err) {
+    container.innerHTML = `<p class="error-msg">${err.message}</p>`;
+  }
+}
+
+function render() {
+  const p = currentPost;
+  const liked = user && p.likes.includes(user._id);
+  const isOwner = user && p.author._id === user._id;
+
+  container.innerHTML = `
+    ${p.coverImageUrl ? `<img src="${p.coverImageUrl}" alt="${escapeHtml(p.title)}" />` : ''}
+    <h1>${escapeHtml(p.title)}</h1>
+    <div class="meta">By ${escapeHtml(p.author.username)} • ${new Date(p.createdAt).toLocaleDateString()}</div>
+    <div class="tags">${(p.tags || []).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
+
+    <div class="content">${escapeHtml(p.content)}</div>
+
+    <button class="like-btn ${liked ? 'liked' : ''}" id="like-btn">❤ ${p.likes.length} ${liked ? 'Liked' : 'Like'}</button>
+
+    ${isOwner ? `
+      <div class="post-owner-actions">
+        <a href="create-post.html?edit=${p._id}">Edit</a>
+        <button class="danger" id="delete-btn">Delete Post</button>
+      </div>
+    ` : ''}
+
+    <h3 style="margin-top:30px">Comments (${currentComments.length})</h3>
+    <div class="comment-list" id="comment-list"></div>
+
+    ${user ? `
+      <form class="comment-form" id="comment-form">
+        <textarea id="comment-text" placeholder="Add a comment..." required></textarea>
+        <button type="submit" class="primary">Post Comment</button>
+      </form>
+    ` : `<p><a href="login.html">Log in</a> to like or comment.</p>`}
+  `;
+
+  renderComments();
+
+  if (user) {
+    document.getElementById('like-btn').addEventListener('click', async () => {
+      try {
+        await apiRequest(`/posts/${postId}/like`, { method: 'PUT', auth: true });
+        loadPost();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById('comment-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = document.getElementById('comment-text').value.trim();
+      if (!text) return;
+      try {
+        await apiRequest(`/comments/post/${postId}`, { method: 'POST', auth: true, body: { text } });
+        loadPost();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  }
+
+  if (isOwner) {
+    document.getElementById('delete-btn').addEventListener('click', async () => {
+      if (!confirm('Delete this post? This also deletes its comments.')) return;
+      try {
+        await apiRequest(`/posts/${postId}`, { method: 'DELETE', auth: true });
+        window.location.href = 'index.html';
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  }
+}
+
+function renderComments() {
+  const list = document.getElementById('comment-list');
+  if (!currentComments.length) {
+    list.innerHTML = '<p>No comments yet. Be the first to comment.</p>';
+    return;
+  }
+
+  const topLevel = currentComments.filter(c => !c.parentComment);
+  const repliesOf = (id) => currentComments.filter(c => c.parentComment === id);
+
+  const renderComment = (c, isReply) => `
+    <div class="comment ${isReply ? 'reply' : ''}">
+      <div class="author">${escapeHtml(c.author.username)}</div>
+      <div class="text">${escapeHtml(c.text)}</div>
+      <div class="comment-actions">
+        ${user ? `<button onclick="showReplyForm('${c._id}')">Reply</button>` : ''}
+        ${user && user._id === c.author._id ? `<button class="danger" onclick="deleteComment('${c._id}')">Delete</button>` : ''}
+      </div>
+      <div id="reply-form-${c._id}"></div>
+    </div>
+  `;
+
+  list.innerHTML = topLevel.map(c => `
+    ${renderComment(c, false)}
+    ${repliesOf(c._id).map(r => renderComment(r, true)).join('')}
+  `).join('');
+}
+
+function showReplyForm(commentId) {
+  const slot = document.getElementById(`reply-form-${commentId}`);
+  if (slot.innerHTML) { slot.innerHTML = ''; return; }
+
+  slot.innerHTML = `
+    <form class="comment-form" onsubmit="return submitReply(event, '${commentId}')">
+      <textarea placeholder="Write a reply..." required></textarea>
+      <button type="submit" class="primary">Reply</button>
+    </form>
+  `;
+}
+
+async function submitReply(e, parentComment) {
+  e.preventDefault();
+  const textarea = e.target.querySelector('textarea');
+  const text = textarea.value.trim();
+  if (!text) return false;
+
+  try {
+    await apiRequest(`/comments/post/${postId}`, { method: 'POST', auth: true, body: { text, parentComment } });
+    loadPost();
+  } catch (err) {
+    alert(err.message);
+  }
+  return false;
+}
+
+async function deleteComment(id) {
+  if (!confirm('Delete this comment?')) return;
+  try {
+    await apiRequest(`/comments/${id}`, { method: 'DELETE', auth: true });
+    loadPost();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+loadPost();
+</script>
+</body>
+</html>

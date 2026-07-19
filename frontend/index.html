@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Blog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="logo">📝 Blog</a>
+  <div class="nav-links" id="nav-links"></div>
+</nav>
+
+<div class="container">
+  <div class="hero">
+    <h1>Read &amp; Share Ideas</h1>
+    <p>Posts from the community. Log in to write your own and join the discussion.</p>
+  </div>
+
+  <div class="search-bar">
+    <input type="text" id="search-input" placeholder="Search posts by title..." />
+    <input type="text" id="tag-input" placeholder="Tag (optional)" style="max-width:180px" />
+  </div>
+
+  <div id="post-list" class="post-list">
+    <p>Loading posts...</p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+renderNavbar();
+
+async function loadPosts() {
+  const list = document.getElementById('post-list');
+  const search = document.getElementById('search-input').value.trim();
+  const tag = document.getElementById('tag-input').value.trim();
+
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (tag) params.set('tag', tag);
+
+  list.innerHTML = '<p>Loading posts...</p>';
+
+  try {
+    const posts = await apiRequest(`/posts?${params.toString()}`);
+    if (!posts.length) {
+      list.innerHTML = '<p>No posts found. Be the first to write one!</p>';
+      return;
+    }
+
+    list.innerHTML = posts.map(p => `
+      <div class="post-card">
+        ${p.coverImageUrl ? `<img src="${p.coverImageUrl}" alt="${escapeHtml(p.title)}" />` : ''}
+        <div class="post-card-body">
+          <h3>${escapeHtml(p.title)}</h3>
+          <div class="meta">By ${escapeHtml(p.author.username)} • ${new Date(p.createdAt).toLocaleDateString()} • ❤ ${p.likes.length}</div>
+          <div class="tags">${(p.tags || []).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
+          <p class="excerpt">${escapeHtml(p.content).slice(0, 160)}${p.content.length > 160 ? '...' : ''}</p>
+          <a class="read-more" href="post.html?id=${p._id}">Read more →</a>
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    list.innerHTML = `<p class="error-msg">${err.message}</p>`;
+  }
+}
+
+['search-input', 'tag-input'].forEach(id => {
+  document.getElementById(id).addEventListener('input', debounce(loadPosts, 400));
+});
+
+function debounce(fn, delay) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+}
+
+loadPosts();
+</script>
+</body>
+</html>

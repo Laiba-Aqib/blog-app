@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Write a Post - Blog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav>
+  <a href="index.html" class="logo">📝 Blog</a>
+  <div class="nav-links" id="nav-links"></div>
+</nav>
+
+<div class="container">
+  <form class="post-form" id="post-form">
+    <h2 id="form-title">Write a new post</h2>
+
+    <label for="title">Title</label>
+    <input type="text" id="title" required />
+
+    <label for="content">Content</label>
+    <textarea id="content" required></textarea>
+
+    <label for="tags">Tags (comma separated)</label>
+    <input type="text" id="tags" placeholder="e.g. javascript, career, tutorial" />
+
+    <label for="coverImageUrl">Cover image URL (optional)</label>
+    <input type="url" id="coverImageUrl" placeholder="https://..." />
+
+    <button type="submit" class="primary" id="submit-btn">Publish Post</button>
+    <p id="msg"></p>
+  </form>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+renderNavbar();
+
+if (!getToken()) {
+  window.location.href = 'login.html';
+}
+
+const params = new URLSearchParams(window.location.search);
+const editId = params.get('edit');
+
+if (editId) {
+  document.getElementById('form-title').textContent = 'Edit post';
+  document.getElementById('submit-btn').textContent = 'Save Changes';
+  loadForEdit();
+}
+
+async function loadForEdit() {
+  try {
+    const p = await apiRequest(`/posts/${editId}`);
+    document.getElementById('title').value = p.title;
+    document.getElementById('content').value = p.content;
+    document.getElementById('tags').value = (p.tags || []).join(', ');
+    document.getElementById('coverImageUrl').value = p.coverImageUrl || '';
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+document.getElementById('post-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  msg.textContent = '';
+  msg.className = '';
+
+  const body = {
+    title: document.getElementById('title').value.trim(),
+    content: document.getElementById('content').value.trim(),
+    tags: document.getElementById('tags').value.split(',').map(s => s.trim()).filter(Boolean),
+    coverImageUrl: document.getElementById('coverImageUrl').value.trim(),
+  };
+
+  try {
+    let post;
+    if (editId) {
+      post = await apiRequest(`/posts/${editId}`, { method: 'PUT', auth: true, body });
+    } else {
+      post = await apiRequest('/posts', { method: 'POST', auth: true, body });
+    }
+    window.location.href = `post.html?id=${post._id}`;
+  } catch (err) {
+    msg.textContent = err.message;
+    msg.className = 'error-msg';
+  }
+});
+</script>
+</body>
+</html>
